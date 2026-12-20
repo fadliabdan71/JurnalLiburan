@@ -397,7 +397,7 @@
       el.classList.add('active');
     }
 
-    function handleLogin(e) {
+    async function handleLogin(e) {
       e.preventDefault();
       const u = document.getElementById('loginUsername').value.trim();
       const p = document.getElementById('loginPassword').value.trim();
@@ -407,38 +407,39 @@
       btn.disabled = true;
       btn.textContent = 'MEMERIKSA...';
 
-      google.script.run
-        .withSuccessHandler(res => {
-          btn.disabled = false;
-          btn.innerHTML = '<i class="fa-solid fa-right-to-bracket mr-2"></i>MASUK APLIKASI';
-          if (!res || !res.success) {
-            err.textContent = (res && res.message) || 'Login gagal!';
-            err.classList.remove('hidden');
-            return;
-          }
-          currentUser = res.user;
-          document.getElementById('loginView').classList.add('hidden');
-          document.getElementById('appView').classList.remove('hidden');
-          document.getElementById('headerUserInfo').textContent = `${currentUser.namaLengkap} (${currentUser.role} • ${currentUser.kelas})`;
+      try {
+        const res = await panggilGAS('loginUser', { username: u, password: p });
 
-          if (currentUser.role.toLowerCase() === 'guru') {
-            document.getElementById('teacherPanel').classList.remove('hidden');
-            document.getElementById('studentPanel').classList.add('hidden');
-            loadTeacherDashboard();
-          } else {
-            document.getElementById('studentPanel').classList.remove('hidden');
-            document.getElementById('teacherPanel').classList.add('hidden');
-            document.getElementById('stGreetName').textContent = currentUser.namaLengkap;
-            loadStudentHistory();
-          }
-        })
-        .withFailureHandler(e => {
-          btn.disabled = false;
-          btn.innerHTML = '<i class="fa-solid fa-right-to-bracket mr-2"></i>MASUK APLIKASI';
-          err.textContent = 'Terjadi kesalahan koneksi: ' + e.message;
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-right-to-bracket mr-2"></i>MASUK APLIKASI';
+
+        if (!res || !res.success) {
+          err.textContent = (res && res.message) || 'Username atau Password tidak sesuai!';
           err.classList.remove('hidden');
-        })
-        .loginUser(u, p);
+          return;
+        }
+
+        currentUser = res.user;
+        document.getElementById('loginView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+        document.getElementById('headerUserInfo').textContent = `${currentUser.namaLengkap} (${currentUser.role} • ${currentUser.kelas})`;
+
+        if (currentUser.role.toLowerCase() === 'guru') {
+          document.getElementById('teacherPanel').classList.remove('hidden');
+          document.getElementById('studentPanel').classList.add('hidden');
+          loadTeacherDashboard();
+        } else {
+          document.getElementById('studentPanel').classList.remove('hidden');
+          document.getElementById('teacherPanel').classList.add('hidden');
+          document.getElementById('stGreetName').textContent = currentUser.namaLengkap;
+          loadStudentHistory();
+        }
+      } catch (error) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-right-to-bracket mr-2"></i>MASUK APLIKASI';
+        err.textContent = 'Gagal menyambung ke database: ' + error.message;
+        err.classList.remove('hidden');
+      }
     }
 
     function logout() {
@@ -523,19 +524,17 @@
         tidurCepat: formState.tidurCepat
       };
 
-      google.script.run
-        .withSuccessHandler(res => {
-          btn.disabled = false;
-          btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-2"></i>SIMPAN JURNAL HARI INI';
-          showHappyAlert('MASYAALLAH, HEBAT!', res.message, res.totalPoin + '/100', res.kategori);
-          loadStudentHistory();
-        })
-        .withFailureHandler(e => {
-          btn.disabled = false;
-          btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-2"></i>SIMPAN JURNAL HARI INI';
-          Swal.fire({ title: 'Oops!', text: 'Gagal menyimpan: ' + e.message, icon: 'error', confirmButtonColor: '#EF4444' });
-        })
-        .saveDailyJournal(payload);
+      try {
+        const res = await panggilGAS('saveDailyJournal', payload);
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-2"></i>SIMPAN JURNAL HARI INI';
+        showHappyAlert('MASYAALLAH, HEBAT!', res.message, res.totalPoin + '/100', res.kategori);
+        loadStudentHistory();
+      } catch (e) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-2"></i>SIMPAN JURNAL HARI INI';
+        Swal.fire({ title: 'Oops!', text: 'Gagal menyimpan: ' + e.message, icon: 'error', confirmButtonColor: '#EF4444' });
+      }
     }
 
     function simpanMisi() {
@@ -545,23 +544,11 @@
       const catatan = document.getElementById('mCatatan').value;
       const fileInput = document.getElementById('mFoto');
 
-      const sendToServer = (photos) => {
+      const sendToServer = async (photos) => {
         btn.disabled = true;
         btn.textContent = 'MENGUNGGAH...';
-        google.script.run
-          .withSuccessHandler(res => {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up mr-2"></i>SIMPAN MISI LINGKUNGAN';
-            showHappyAlert('KEREN, SAHABAT BUMI! 🌍', res.message, res.poinMisi, 'GREEN HOLIDAY MISSION');
-            document.getElementById('mCatatan').value = '';
-            fileInput.value = '';
-          })
-          .withFailureHandler(e => {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up mr-2"></i>SIMPAN MISI LINGKUNGAN';
-            Swal.fire({ title: 'Oops!', text: 'Gagal menyimpan misi: ' + e.message, icon: 'error', confirmButtonColor: '#EF4444' });
-          })
-          .saveGreenMission({
+        try {
+          const res = await panggilGAS('saveGreenMission', {
             userId: currentUser.userId,
             namaSiswa: currentUser.namaLengkap,
             kelas: currentUser.kelas,
@@ -572,6 +559,16 @@
             statusSiswa: 'SELESAI',
             photos: photos
           });
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up mr-2"></i>SIMPAN MISI LINGKUNGAN';
+          showHappyAlert('KEREN, SAHABAT BUMI! 🌍', res.message, res.poinMisi, 'GREEN HOLIDAY MISSION');
+          document.getElementById('mCatatan').value = '';
+          fileInput.value = '';
+        } catch (e) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up mr-2"></i>SIMPAN MISI LINGKUNGAN';
+          Swal.fire({ title: 'Oops!', text: 'Gagal menyimpan misi: ' + e.message, icon: 'error', confirmButtonColor: '#EF4444' });
+        }
       };
 
       if (fileInput.files && fileInput.files[0]) {
@@ -583,29 +580,30 @@
       }
     }
 
-    function loadStudentHistory() {
+    async function loadStudentHistory() {
       const box = document.getElementById('riwayatList');
       box.innerHTML = 'Memuat riwayat...';
-      google.script.run
-        .withSuccessHandler(res => {
-          if (!res.journals || res.journals.length === 0) {
-            box.innerHTML = '<div class="text-slate-400 py-4 text-center">Belum ada jurnal yang diisi. Yuk mulai hari ini!</div>';
-            return;
-          }
-          box.innerHTML = res.journals.map(j => `
-            <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex justify-between items-center">
-              <div>
-                <div class="font-bold text-emerald-800">${j.Tanggal}</div>
-                <div class="text-[11px] text-slate-500">${j.Kategori}</div>
-              </div>
-              <div class="text-sm font-extrabold text-emerald-700">${j.TotalPoinHarian} Poin</div>
+      try {
+        const res = await panggilGAS('getStudentData', { userId: currentUser.userId });
+        if (!res.journals || res.journals.length === 0) {
+          box.innerHTML = '<div class="text-slate-400 py-4 text-center">Belum ada jurnal yang diisi. Yuk mulai hari ini!</div>';
+          return;
+        }
+        box.innerHTML = res.journals.map(j => `
+          <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex justify-between items-center">
+            <div>
+              <div class="font-bold text-emerald-800">${j.Tanggal}</div>
+              <div class="text-[11px] text-slate-500">${j.Kategori}</div>
             </div>
-          `).join('');
-        })
-        .getStudentData(currentUser.userId);
+            <div class="text-sm font-extrabold text-emerald-700">${j.TotalPoinHarian} Poin</div>
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = '<div class="text-red-500 py-4 text-center">Gagal memuat riwayat: ' + err.message + '</div>';
+      }
     }
 
-function loadTeacherDashboard(isManual = false) {
+async function loadTeacherDashboard(isManual = false) {
       const tbody = document.getElementById('teacherTableBody');
       const btn = document.getElementById('btnRefreshGuru');
       const icon = document.getElementById('iconRefreshGuru');
@@ -614,38 +612,36 @@ function loadTeacherDashboard(isManual = false) {
       if (icon) icon.classList.add('fa-spin');
       tbody.innerHTML = '<tr><td colspan="8" class="p-4 text-center text-emerald-600 font-semibold">Memuat data terbaru dari Google Sheets...</td></tr>';
 
-      google.script.run
-        .withSuccessHandler(res => {
-          if (btn) btn.disabled = false;
-          if (icon) icon.classList.remove('fa-spin');
+      try {
+        const res = await panggilGAS('getTeacherDashboardData');
+        if (btn) btn.disabled = false;
+        if (icon) icon.classList.remove('fa-spin');
 
-          if (!res || !res.success) {
-            tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-red-500 font-semibold">Gagal memuat data: ${(res && res.message) || 'Periksa sheet database'}</td></tr>`;
-            return;
-          }
+        if (!res || !res.success) {
+          tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-red-500 font-semibold">Gagal memuat data: ${(res && res.message) || 'Periksa sheet database'}</td></tr>`;
+          return;
+        }
 
-          teacherCache = res;
-          renderTeacherTable();
+        teacherCache = res;
+        renderTeacherTable();
 
-          if (isManual && typeof Swal !== 'undefined') {
-            Swal.fire({
-              toast: true,
-              position: 'top-end',
-              icon: 'success',
-              title: 'Data berhasil diperbarui!',
-              showConfirmButton: false,
-              timer: 1800,
-              background: '#ECFDF5',
-              color: '#065F46'
-            });
-          }
-        })
-        .withFailureHandler(err => {
-          if (btn) btn.disabled = false;
-          if (icon) icon.classList.remove('fa-spin');
-          tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-red-500 font-semibold">Error koneksi GAS: ${err.message}</td></tr>`;
-        })
-        .getTeacherDashboardData();
+        if (isManual && typeof Swal !== 'undefined') {
+          Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'Data berhasil diperbarui!',
+            showConfirmButton: false,
+            timer: 1800,
+            background: '#ECFDF5',
+            color: '#065F46'
+          });
+        }
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        if (icon) icon.classList.remove('fa-spin');
+        tbody.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-red-500 font-semibold">Error koneksi: ${err.message}</td></tr>`;
+      }
     }
 
 function resetTanggalGuru() {
