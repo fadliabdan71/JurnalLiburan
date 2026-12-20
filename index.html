@@ -384,6 +384,16 @@
   </div>
 
   <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3K1bLbjbDKGF0Zu0OXTWhKiwb6IRWBr12IH_DjlcFSV_6lo_pV2YcwXSA77hfE7zrew/exec";
+
+async function panggilGAS(action, payload = {}) {
+  const response = await fetch(SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action: action, ...payload })
+  });
+  return await response.json();
+}
     let currentUser = null;
     let formState = { bangunPagi: '', tidurCepat: '' };
     let teacherCache = { students: [], journals: [], missions: [] };
